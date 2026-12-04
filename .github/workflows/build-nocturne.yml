@@ -46,6 +46,10 @@ jobs:
         run: echo "$HOME/.dotnet/tools" >> $GITHUB_PATH
       - name: Verify pnpm
         run: pnpm --version
+      - name: Build Aspire Host project
+        run: |
+          cd src/Aspire/Nocturne.Aspire.Host
+          dotnet build -c Release
       - name: Build & Push via Aspire
         env:
           IMAGE_TAG: ${{ github.event.inputs.tag || github.ref_name }}
@@ -53,7 +57,6 @@ jobs:
           cd src/Aspire/Nocturne.Aspire.Host
           aspire publish --publisher docker \
             --output-path /tmp/out \
-            --no-build \
             --non-interactive \
             -p:Version=${IMAGE_TAG} \
             -p:ContainerRegistry=${{ env.REGISTRY }} \
