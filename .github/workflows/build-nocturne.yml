@@ -78,8 +78,8 @@ jobs:
           test -f target/release/libnocturne_alerts.so
           test -f target/aarch64-unknown-linux-gnu/release/libnocturne_alerts.so
 
-      - name: Restore NuGet packages (solution level)
-        run: dotnet restore
+      - name: Restore NuGet packages (solution level, verbose)
+        run: dotnet restore --verbosity detailed
 
       - name: Build and push Nocturne.API container
         working-directory: src/API/Nocturne.API
@@ -100,7 +100,9 @@ jobs:
             "${version_args[@]}" \
             "-p:ContainerImageTags=${IMAGE_TAG}" \
             "-p:ContainerGitCommit=${GITHUB_SHA}" \
-            "-p:ContainerBuildDate=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            "-p:ContainerBuildDate=$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            --verbosity detailed \
+            --source https://api.nuget.org/v3/index.json
 
       - name: Build and push Nocturne.Web container
         working-directory: src/Web
@@ -133,7 +135,9 @@ jobs:
             -p:ContainerRepository=${{ env.IMAGE_REPOSITORY }}/nocturne-bridge \
             "-p:ContainerImageTags=${IMAGE_TAG}" \
             "-p:ContainerGitCommit=${GITHUB_SHA}" \
-            "-p:ContainerBuildDate=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            "-p:ContainerBuildDate=$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            --verbosity detailed \
+            --source https://api.nuget.org/v3/index.json
 
       - name: Verify pushed images
         run: |
