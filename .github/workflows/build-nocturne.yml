@@ -78,6 +78,9 @@ jobs:
           test -f target/release/libnocturne_alerts.so
           test -f target/aarch64-unknown-linux-gnu/release/libnocturne_alerts.so
 
+      - name: Restore NuGet packages (solution level)
+        run: dotnet restore
+
       - name: Build and push Nocturne.API container
         working-directory: src/API/Nocturne.API
         env:
