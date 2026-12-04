@@ -53,14 +53,14 @@ jobs:
       - name: Build & Push via Aspire
         env:
           IMAGE_TAG: ${{ github.event.inputs.tag || github.ref_name }}
+          Version: ${{ github.event.inputs.tag || github.ref_name }}
+          ContainerRegistry: ${{ env.REGISTRY }}
+          ContainerRepository: ${{ env.IMAGE_PREFIX }}
         run: |
           cd src/Aspire/Nocturne.Aspire.Host
           aspire publish --publisher docker \
             --output-path /tmp/out \
-            --non-interactive \
-            -p:Version=${IMAGE_TAG} \
-            -p:ContainerRegistry=${{ env.REGISTRY }} \
-            -p:ContainerRepository=${{ env.IMAGE_PREFIX }}
+            --non-interactive
       - name: Verify pushed images
         run: |
           echo "Images pushed to ghcr.io/${{ github.repository_owner }}/nocturne-{api,web,bridge}:${{ github.event.inputs.tag || github.ref_name }}"
