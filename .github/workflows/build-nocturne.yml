@@ -7,8 +7,6 @@ on:
         description: 'Tag (e.g., v0.3.5)'
         required: true
         default: 'main'
-  push:
-    tags: ['v*']
 
 permissions:
   contents: read
