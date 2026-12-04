@@ -46,7 +46,9 @@ jobs:
         run: |
           corepack enable
           corepack prepare pnpm@latest --activate
-          pnpm --version
+          echo "$(corepack dir)/pnpm" >> $GITHUB_PATH
+      - name: Verify pnpm
+        run: pnpm --version
       - name: Build & Push via Aspire
         env:
           IMAGE_TAG: ${{ github.event.inputs.tag || github.ref_name }}
