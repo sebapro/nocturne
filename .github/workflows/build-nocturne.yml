@@ -44,7 +44,7 @@ jobs:
         run: |
           corepack enable
           corepack prepare pnpm@latest --activate
-          echo "$(corepack dir)/pnpm" >> $GITHUB_PATH
+          echo "$(dirname $(which pnpm))" >> $GITHUB_PATH
       - name: Verify pnpm
         run: pnpm --version
       - name: Build & Push via Aspire
