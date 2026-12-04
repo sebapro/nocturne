@@ -14,53 +14,124 @@ permissions:
 
 env:
   REGISTRY: ghcr.io
-  IMAGE_PREFIX: ${{ github.repository_owner }}/nocturne
+  IMAGE_REPOSITORY: ${{ github.repository }}
 
 jobs:
   build-and-push:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout repository
+        uses: actions/checkout@v4
         with:
           submodules: recursive
-      - name: Set up .NET 11
+
+      - name: Setup .NET
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '11.0.x'
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
+
+      - name: Cache NuGet
+        uses: actions/cache@v4
         with:
-          node-version: '24'
-      - name: Install pnpm
-        uses: pnpm/action-setup@v4
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', 'Directory.Packages.props') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
         with:
-          version: 9
-          run_install: false
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@stable
         with:
-          targets: x86_64-unknown-linux-gnu, aarch64-unknown-linux-gnu
-      - name: Install Aspire CLI
-        run: dotnet tool install -g aspire.cli
-      - name: Add .NET tools to PATH
-        run: echo "$HOME/.dotnet/tools" >> $GITHUB_PATH
-      - name: Verify pnpm
-        run: pnpm --version
-      - name: Build Aspire Host project
+          targets: aarch64-unknown-linux-gnu
+
+      - name: Add aarch64 target to pinned toolchain
+        working-directory: crates
+        run: rustup target add aarch64-unknown-linux-gnu
+
+      - name: Install aarch64 cross-linker
+        run: sudo apt-get update && sudo apt-get install -y gcc-aarch64-linux-gnu
+
+      - name: Cache cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            crates/target
+          key: cargo-${{ runner.os }}-${{ hashFiles('crates/Cargo.lock', 'crates/**/*.rs', 'crates/**/Cargo.toml') }}
+
+      - name: Build nocturne_alerts native library
+        working-directory: crates
+        env:
+          CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER: aarch64-linux-gnu-gcc
         run: |
-          cd src/Aspire/Nocturne.Aspire.Host
-          dotnet build -c Release
-      - name: Build & Push via Aspire
+          cargo build --release -p nocturne-alerts-ffi
+          cargo build --release -p nocturne-alerts-ffi --target aarch64-unknown-linux-gnu
+          test -f target/release/libnocturne_alerts.so
+          test -f target/aarch64-unknown-linux-gnu/release/libnocturne_alerts.so
+
+      - name: Build and push Nocturne.API container
+        working-directory: src/API/Nocturne.API
         env:
           IMAGE_TAG: ${{ github.event.inputs.tag || github.ref_name }}
-          Version: ${{ github.event.inputs.tag || github.ref_name }}
-          ContainerRegistry: ${{ env.REGISTRY }}
-          ContainerRepository: ${{ env.IMAGE_PREFIX }}
         run: |
-          cd src/Aspire/Nocturne.Aspire.Host
-          aspire publish --publisher docker \
-            --output-path /tmp/out \
-            --non-interactive
+          version_args=()
+          if [[ -n "${IMAGE_TAG}" ]]; then
+            version_args+=("-p:Version=${IMAGE_TAG}")
+          fi
+          dotnet publish \
+            -c Release \
+            -p:PublishProfile=DefaultContainer \
+            '-p:ContainerRuntimeIdentifiers="linux-x64;linux-arm64"' \
+            -p:ContainerRegistry=${{ env.REGISTRY }} \
+            -p:ContainerRepository=${{ env.IMAGE_REPOSITORY }}/nocturne-api \
+            -p:GenerateNSwagClient=false \
+            "${version_args[@]}" \
+            "-p:ContainerImageTags=${IMAGE_TAG}" \
+            "-p:ContainerGitCommit=${GITHUB_SHA}" \
+            "-p:ContainerBuildDate=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+
+      - name: Build and push Nocturne.Web container
+        working-directory: src/Web
+        env:
+          IMAGE_TAG: ${{ github.event.inputs.tag || github.ref_name }}
+        run: |
+          # First generate the NSwag client that the web image needs
+          cd ../API/Nocturne.API
+          dotnet build -c Release -p:GenerateNSwagClient=true
+          cd ../../Web
+          
+          # Now build the web container
+          docker build \
+            --platform linux/amd64,linux/arm64 \
+            --push \
+            -t ${{ env.REGISTRY }}/${{ env.IMAGE_REPOSITORY }}/nocturne-web:${IMAGE_TAG} \
+            -f Dockerfile \
+            .
+
+      - name: Build and push Nocturne.Bridge container
+        working-directory: src/Web/packages/bridge
+        env:
+          IMAGE_TAG: ${{ github.event.inputs.tag || github.ref_name }}
+        run: |
+          dotnet publish \
+            -c Release \
+            -p:PublishProfile=DefaultContainer \
+            '-p:ContainerRuntimeIdentifiers="linux-x64;linux-arm64"' \
+            -p:ContainerRegistry=${{ env.REGISTRY }} \
+            -p:ContainerRepository=${{ env.IMAGE_REPOSITORY }}/nocturne-bridge \
+            "-p:ContainerImageTags=${IMAGE_TAG}" \
+            "-p:ContainerGitCommit=${GITHUB_SHA}" \
+            "-p:ContainerBuildDate=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+
       - name: Verify pushed images
         run: |
-          echo "Images pushed to ghcr.io/${{ github.repository_owner }}/nocturne-{api,web,bridge}:${{ github.event.inputs.tag || github.ref_name }}"
+          echo "Images pushed to ghcr.io/${{ github.repository }}/nocturne-{api,web,bridge}:${{ github.event.inputs.tag || github.ref_name }}"
