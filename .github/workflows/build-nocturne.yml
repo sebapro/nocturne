@@ -1,0 +1,64 @@
+name: Build & Push Nocturne Images
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag (e.g., v0.3.5)'
+        required: true
+        default: 'main'
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_PREFIX: ${{ github.repository_owner }}/nocturne
+
+jobs:
+  build-and-push:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Set up .NET 11
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '11.0.x'
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'pnpm'
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-unknown-linux-gnu, aarch64-unknown-linux-gnu
+      - name: Install Aspire CLI
+        run: dotnet tool install -g aspire.cli
+      - name: Add .NET tools to PATH
+        run: echo "$HOME/.dotnet/tools" >> $GITHUB_PATH
+      - name: Install pnpm (via corepack)
+        run: |
+          corepack enable
+          corepack prepare pnpm@latest --activate
+          pnpm --version
+      - name: Build & Push via Aspire
+        env:
+          IMAGE_TAG: ${{ github.event.inputs.tag || github.ref_name }}
+        run: |
+          cd src/Aspire/Nocturne.Aspire.Host
+          aspire publish --publisher docker \
+            --output-path /tmp/out \
+            --no-build \
+            --non-interactive \
+            -p:Version=${IMAGE_TAG} \
+            -p:ContainerRegistry=${{ env.REGISTRY }} \
+            -p:ContainerRepository=${{ env.IMAGE_PREFIX }}
+      - name: Verify pushed images
+        run: |
+          echo "Images pushed to ghcr.io/${{ github.repository_owner }}/nocturne-{api,web,bridge}:${{ github.event.inputs.tag || github.ref_name }}"
