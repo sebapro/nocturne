@@ -15,27 +15,28 @@ permissions:
 env:
   REGISTRY: ghcr.io
   IMAGE_REPOSITORY: ${{ github.repository }}
+  DOTNET_VERSION: "11.0.x"
 
 jobs:
   build-and-push:
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           submodules: recursive
 
       - name: Setup .NET
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v5
         with:
-          dotnet-version: '11.0.x'
+          dotnet-version: ${{ env.DOTNET_VERSION }}
 
       - name: Cache NuGet
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: ~/.nuget/packages
-          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', 'Directory.Packages.props') }}
-          restore-keys: nuget-${{ runner.os }}-
+          key: nuget-publish-${{ runner.os }}-${{ hashFiles('**/*.csproj', 'Directory.Packages.props') }}
+          restore-keys: nuget-publish-${{ runner.os }}-
 
       - name: Set up QEMU
         uses: docker/setup-qemu-action@v3
@@ -60,7 +61,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y gcc-aarch64-linux-gnu
 
       - name: Cache cargo
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: |
             ~/.cargo/registry
@@ -77,9 +78,6 @@ jobs:
           cargo build --release -p nocturne-alerts-ffi --target aarch64-unknown-linux-gnu
           test -f target/release/libnocturne_alerts.so
           test -f target/aarch64-unknown-linux-gnu/release/libnocturne_alerts.so
-
-      - name: Restore NuGet packages (solution level, verbose)
-        run: dotnet restore --verbosity detailed
 
       - name: Build and push Nocturne.API container
         working-directory: src/API/Nocturne.API
@@ -100,9 +98,7 @@ jobs:
             "${version_args[@]}" \
             "-p:ContainerImageTags=${IMAGE_TAG}" \
             "-p:ContainerGitCommit=${GITHUB_SHA}" \
-            "-p:ContainerBuildDate=$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-            --verbosity detailed \
-            --source https://api.nuget.org/v3/index.json
+            "-p:ContainerBuildDate=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 
       - name: Build and push Nocturne.Web container
         working-directory: src/Web
@@ -135,9 +131,7 @@ jobs:
             -p:ContainerRepository=${{ env.IMAGE_REPOSITORY }}/nocturne-bridge \
             "-p:ContainerImageTags=${IMAGE_TAG}" \
             "-p:ContainerGitCommit=${GITHUB_SHA}" \
-            "-p:ContainerBuildDate=$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-            --verbosity detailed \
-            --source https://api.nuget.org/v3/index.json
+            "-p:ContainerBuildDate=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 
       - name: Verify pushed images
         run: |
