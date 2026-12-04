@@ -31,7 +31,11 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '24'
-          cache: 'pnpm'
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9
+          run_install: false
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@stable
         with:
@@ -40,11 +44,6 @@ jobs:
         run: dotnet tool install -g aspire.cli
       - name: Add .NET tools to PATH
         run: echo "$HOME/.dotnet/tools" >> $GITHUB_PATH
-      - name: Install pnpm (via corepack)
-        run: |
-          corepack enable
-          corepack prepare pnpm@latest --activate
-          echo "$(dirname $(which pnpm))" >> $GITHUB_PATH
       - name: Verify pnpm
         run: pnpm --version
       - name: Build & Push via Aspire
