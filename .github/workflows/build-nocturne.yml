@@ -31,6 +31,11 @@ jobs:
         with:
           dotnet-version: ${{ env.DOTNET_VERSION }}
 
+      - name: Configure NuGet sources
+        run: |
+          dotnet nuget add source https://api.nuget.org/v3/index.json -n nuget.org || true
+          dotnet nuget list source
+
       - name: Cache NuGet
         uses: actions/cache@v5
         with:
